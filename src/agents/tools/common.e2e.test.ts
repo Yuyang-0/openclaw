@@ -36,10 +36,9 @@ describe("readStringOrNumberParam", () => {
     expect(readStringOrNumberParam(params, "chatId")).toBe("abc");
   });
 
-  it("throws when required and missing", () => {
-    expect(() => readStringOrNumberParam({}, "chatId", { required: true })).toThrow(
-      /chatId required/,
-    );
+  it("accepts snake_case aliases for camelCase keys", () => {
+    const params = { chat_id: "123" };
+    expect(readStringOrNumberParam(params, "chatId")).toBe("123");
   });
 });
 
@@ -54,7 +53,17 @@ describe("readNumberParam", () => {
     expect(readNumberParam(params, "messageId", { integer: true })).toBe(42);
   });
 
-  it("throws when required and missing", () => {
+  it("accepts snake_case aliases for camelCase keys", () => {
+    const params = { message_id: "42" };
+    expect(readNumberParam(params, "messageId")).toBe(42);
+  });
+});
+
+describe("required parameter validation", () => {
+  it("throws when required values are missing", () => {
+    expect(() => readStringOrNumberParam({}, "chatId", { required: true })).toThrow(
+      /chatId required/,
+    );
     expect(() => readNumberParam({}, "messageId", { required: true })).toThrow(
       /messageId required/,
     );
