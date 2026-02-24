@@ -166,6 +166,45 @@ describe("sendMessageTelegram", () => {
     );
   });
 
+  it("uses configured telegram mediaMaxMb when loading outbound media", async () => {
+    const chatId = "123";
+    const sendPhoto = vi.fn().mockResolvedValue({
+      message_id: 44,
+      chat: { id: chatId },
+    });
+    const api = { sendPhoto } as unknown as {
+      sendPhoto: typeof sendPhoto;
+    };
+
+    loadConfig.mockReturnValue({
+      channels: {
+        telegram: {
+          mediaMaxMb: 5,
+          accounts: {
+            foo: { mediaMaxMb: 8 },
+          },
+        },
+      },
+    });
+    loadWebMedia.mockResolvedValueOnce({
+      buffer: Buffer.from("fake-image"),
+      contentType: "image/jpeg",
+      fileName: "photo.jpg",
+    });
+
+    await sendMessageTelegram(chatId, "caption", {
+      token: "tok",
+      api,
+      accountId: "foo",
+      mediaUrl: "https://example.com/photo.jpg",
+    });
+
+    expect(loadWebMedia).toHaveBeenCalledWith("https://example.com/photo.jpg", {
+      maxBytes: 8 * 1024 * 1024,
+      localRoots: undefined,
+    });
+  });
+
   it("falls back to plain text when Telegram rejects HTML", async () => {
     const chatId = "123";
     const parseErr = new Error(
@@ -194,6 +233,45 @@ describe("sendMessageTelegram", () => {
     expect(sendMessage).toHaveBeenNthCalledWith(2, chatId, "_oops_");
     expect(res.chatId).toBe(chatId);
     expect(res.messageId).toBe("42");
+  });
+
+  it("falls back to plain caption when Telegram rejects HTML media caption", async () => {
+    const chatId = "123";
+    const parseErr = new Error(
+      "400: Bad Request: can't parse entities: Can't find end of the entity starting at byte offset 9",
+    );
+    const sendPhoto = vi
+      .fn()
+      .mockRejectedValueOnce(parseErr)
+      .mockResolvedValueOnce({
+        message_id: 45,
+        chat: { id: chatId },
+      });
+    const api = { sendPhoto } as unknown as {
+      sendPhoto: typeof sendPhoto;
+    };
+    loadWebMedia.mockResolvedValueOnce({
+      buffer: Buffer.from("fake-image"),
+      contentType: "image/jpeg",
+      fileName: "photo.jpg",
+    });
+
+    const res = await sendMessageTelegram(chatId, "<b>oops", {
+      token: "tok",
+      api,
+      mediaUrl: "https://example.com/photo.jpg",
+      textMode: "html",
+    });
+
+    expect(sendPhoto).toHaveBeenNthCalledWith(1, chatId, expect.anything(), {
+      caption: "<b>oops",
+      parse_mode: "HTML",
+    });
+    expect(sendPhoto).toHaveBeenNthCalledWith(2, chatId, expect.anything(), {
+      caption: "<b>oops",
+    });
+    expect(res.chatId).toBe(chatId);
+    expect(res.messageId).toBe("45");
   });
 
   it("adds link_preview_options when previews are disabled in config", async () => {

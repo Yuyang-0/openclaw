@@ -87,6 +87,7 @@ const MESSAGE_NOT_MODIFIED_RE =
   /400:\s*Bad Request:\s*message is not modified|MESSAGE_NOT_MODIFIED/i;
 const CHAT_NOT_FOUND_RE = /400: Bad Request: chat not found/i;
 const diagLogger = createSubsystemLogger("telegram/diagnostic");
+const MB = 1024 * 1024;
 
 function createTelegramHttpLogger(cfg: ReturnType<typeof loadConfig>) {
   const enabled = isDiagnosticFlagEnabled("telegram.http", cfg);
@@ -133,6 +134,17 @@ function resolveToken(explicit: string | undefined, params: { accountId: string;
     );
   }
   return params.token.trim();
+}
+
+function resolveTelegramMediaMaxBytes(
+  cfg: ReturnType<typeof loadConfig>,
+  account: ResolvedTelegramAccount,
+): number | undefined {
+  const mediaMaxMb = account.config.mediaMaxMb ?? cfg.agents?.defaults?.mediaMaxMb;
+  if (typeof mediaMaxMb !== "number" || !Number.isFinite(mediaMaxMb) || mediaMaxMb <= 0) {
+    return undefined;
+  }
+  return Math.max(1, Math.floor(mediaMaxMb * MB));
 }
 
 function normalizeChatId(to: string): string {
@@ -469,6 +481,7 @@ export async function sendMessageTelegram(
   // Resolve link preview setting from config (default: enabled).
   const linkPreviewEnabled = account.config.linkPreview ?? true;
   const linkPreviewOptions = linkPreviewEnabled ? undefined : { is_disabled: true };
+  const configuredMediaMaxBytes = resolveTelegramMediaMaxBytes(cfg, account);
 
   const sendTelegramText = async (
     rawText: string,
@@ -523,7 +536,7 @@ export async function sendMessageTelegram(
 
   if (mediaUrl) {
     const media = await loadWebMedia(mediaUrl, {
-      maxBytes: opts.maxBytes,
+      maxBytes: opts.maxBytes ?? configuredMediaMaxBytes,
       localRoots: opts.mediaLocalRoots,
     });
     const kind = mediaKindFromMime(media.contentType ?? undefined);
@@ -560,6 +573,15 @@ export async function sendMessageTelegram(
       ...baseMediaParams,
       ...(opts.silent === true ? { disable_notification: true } : {}),
     };
+    const toPlainMediaParams = (effectiveParams?: Record<string, unknown>) => {
+      if (!caption) {
+        return effectiveParams;
+      }
+      const plainParams: Record<string, unknown> = effectiveParams ? { ...effectiveParams } : {};
+      plainParams.caption = caption;
+      delete plainParams.parse_mode;
+      return Object.keys(plainParams).length > 0 ? plainParams : undefined;
+    };
     const sendMedia = async (
       label: string,
       sender: (
@@ -570,8 +592,21 @@ export async function sendMessageTelegram(
         mediaParams,
         label,
         opts.verbose,
-        async (effectiveParams, retryLabel) =>
-          requestWithChatNotFound(() => sender(effectiveParams), retryLabel),
+        async (effectiveParams, retryLabel) => {
+          if (!caption) {
+            return await requestWithChatNotFound(() => sender(effectiveParams), retryLabel);
+          }
+          return await withTelegramHtmlParseFallback({
+            label: retryLabel,
+            verbose: opts.verbose,
+            requestHtml: (parseLabel) =>
+              requestWithChatNotFound(() => sender(effectiveParams), parseLabel),
+            requestPlain: (parseLabel) => {
+              const plainParams = toPlainMediaParams(effectiveParams);
+              return requestWithChatNotFound(() => sender(plainParams), parseLabel);
+            },
+          });
+        },
       );
 
     const mediaSender = (() => {
