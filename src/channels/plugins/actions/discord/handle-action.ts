@@ -24,7 +24,13 @@ function readParentIdParam(params: Record<string, unknown>): string | null | und
 export async function handleDiscordMessageAction(
   ctx: Pick<
     ChannelMessageActionContext,
-    "action" | "params" | "cfg" | "accountId" | "requesterSenderId" | "toolContext"
+    | "action"
+    | "params"
+    | "cfg"
+    | "accountId"
+    | "requesterSenderId"
+    | "toolContext"
+    | "mediaLocalRoots"
   >,
 ): Promise<AgentToolResult<unknown>> {
   const { action, params, cfg } = ctx;

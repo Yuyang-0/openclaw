@@ -8,6 +8,7 @@ import { repairToolUseResultPairing, stripToolResultDetails } from "./session-tr
 export const BASE_CHUNK_RATIO = 0.4;
 export const MIN_CHUNK_RATIO = 0.15;
 export const SAFETY_MARGIN = 1.2; // 20% buffer for estimateTokens() inaccuracy
+export const SUMMARIZATION_OVERHEAD_TOKENS = 4096;
 const DEFAULT_SUMMARY_FALLBACK = "No prior history.";
 const DEFAULT_PARTS = 2;
 const MERGE_SUMMARIES_INSTRUCTIONS =

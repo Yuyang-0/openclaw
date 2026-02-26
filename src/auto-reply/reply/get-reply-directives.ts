@@ -398,7 +398,9 @@ export async function resolveReplyDirectives(params: {
     (sessionEntry?.reasoningLevel !== undefined && sessionEntry?.reasoningLevel !== null);
   const thinkingActive = resolvedThinkLevel !== undefined && resolvedThinkLevel !== "off";
   if (!reasoningExplicitlySet && resolvedReasoningLevel === "off" && !thinkingActive) {
-    resolvedReasoningLevel = await modelState.resolveDefaultReasoningLevel();
+    resolvedReasoningLevel =
+      ((await modelState.resolveDefaultThinkingLevel()) as ReasoningLevel | undefined) ??
+      resolvedReasoningLevel;
   }
 
   let contextTokens = resolveContextTokens({
